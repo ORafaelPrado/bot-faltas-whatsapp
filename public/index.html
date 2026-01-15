@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bot Faltas — Dashboard</title>
+  <meta name="description" content="Painel de controle de faltas de estoque via WhatsApp">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="/css/style.css?v=2026051502">
+  <style>
+    /* Cards relatório (WhatsApp + E-mail) — inline para evitar cache antigo na VPS */
+    .relatorio-grupos-wrap .relatorio-grupos-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 16px;
+    }
+    .relatorio-grupos-wrap .relatorio-grupo-card {
+      background: rgba(0, 0, 0, 0.2);
+      border: 1px solid #2a2d3e;
+      border-radius: 12px;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .relatorio-grupos-wrap .relatorio-grupo-card h4 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 600;
+      color: #f0f1f5;
+    }
+    .relatorio-grupos-wrap .relatorio-grupo-card .sub {
+      font-size: 12px;
+      color: #5c6078;
+      word-break: break-all;
+      display: block;
+    }
+    .relatorio-grupos-wrap .relatorio-grupo-btns {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .relatorio-grupos-wrap .relatorio-grupo-card button.btn-enviar-relatorio {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      padding: 10px 16px;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      font-family: Inter, sans-serif;
+      cursor: pointer;
+      color: #fff;
+      background: linear-gradient(135deg, #25d366, #128c7e);
+      box-sizing: border-box;
+    }
+    .relatorio-grupos-wrap .relatorio-grupo-card button.btn-enviar-relatorio.btn-enviar-relatorio--semana {
+      background: transparent;
+      color: #25d366;
+      border: 2px solid #25d366;
+    }
+    .relatorio-grupos-wrap .relatorio-grupo-card button.btn-enviar-relatorio:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- LOGIN (sobre o painel até autenticar) -->
+  <div id="loginOverlay" class="login-overlay active">
+    <div class="login-card">
+      <div class="login-card-header">
+        <span class="material-icons-round login-card-icon">lock</span>
+        <h2>Acesso ao painel</h2>
+        <p>Informe usuário e senha configurados no servidor (<code>.env</code>).</p>
+      </div>
+      <form id="loginForm" class="login-form">
+        <label>
+          <span>Usuário</span>
+          <input type="text" id="loginUser" name="user" autocomplete="username" required>
+        </label>
+        <label>
+          <span>Senha</span>
+          <input type="password" id="loginPass" name="password" autocomplete="current-password" required>
+        </label>
+        <p id="loginErr" class="login-err" style="display:none;"></p>
+        <button type="submit" class="btn-login-submit">Entrar</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <div class="logo">
+        <span class="logo-icon material-icons-round">inventory_2</span>
+        <div>
+          <h1 class="logo-text">Bot Faltas</h1>
+          <span class="logo-sub">Controle de Faltas</span>
+        </div>
+      </div>
+    </div>
+
+    <nav class="sidebar-nav">
+      <a href="#" class="nav-item active" data-page="overview">
+        <span class="material-icons-round">dashboard</span>
+        <span>Visão Geral</span>
+      </a>
+      <a href="#" class="nav-item" data-page="faltas">
+        <span class="material-icons-round">list_alt</span>
+        <span>Faltas</span>
+      </a>
+      <a href="#" class="nav-item" data-page="ranking">
+        <span class="material-icons-round">leaderboard</span>
+        <span>Ranking</span>
+      </a>
+      <a href="#" class="nav-item" data-page="consulta">
+        <span class="material-icons-round">search</span>
+        <span>Consulta Produto</span>
+      </a>
+      <a href="#" class="nav-item" data-page="relatorio">
+        <span class="material-icons-round">send</span>
+        <span>Relatório WhatsApp</span>
+      </a>
+      <a href="#" class="nav-item" data-page="relatorio-email">
+        <span class="material-icons-round">mail</span>
+        <span>Relatório E-mail</span>
+      </a>
+      <a href="#" class="nav-item" data-page="banco">
+        <span class="material-icons-round">storage</span>
+        <span>Banco de Dados</span>
+      </a>
+      <a href="#" class="nav-item" data-page="manutencao">
+        <span class="material-icons-round">delete_sweep</span>
+        <span>Manutenção</span>
+      </a>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="status-badge" id="dbStatus">
+        <span class="status-dot"></span>
+        <span>Verificando...</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MAIN CONTENT -->
+  <main class="main-content">
+    <!-- HEADER -->
+    <header class="top-header">
+      <button class="menu-toggle" id="menuToggle">
+        <span class="material-icons-round">menu</span>
+      </button>
+      <div class="header-info">
+        <h2 id="pageTitle">Visão Geral</h2>
+        <span class="header-date" id="headerDate"></span>
+      </div>
+      <div class="header-actions" style="display: flex; gap: 12px; align-items: center;">
+        <select id="filterLoja" class="filter-select">
+          <option value="todas">Todas as Lojas</option>
+          <!-- Preenchido via JS -->
+        </select>
+        <select id="filterPeriodo" class="filter-select">
+          <option value="hoje">Diário (Hoje)</option>
+          <option value="semana">Semanal (7 dias)</option>
+          <option value="quinzenal">Quinzenal (15 dias)</option>
+          <option value="mes" selected>Mensal (30 dias)</option>
+          <option value="tudo">Todo o período</option>
+        </select>
+        <button type="button" id="btnLogout" class="btn-header-logout" title="Sair">
+          <span class="material-icons-round">logout</span>
+          Sair
+        </button>
+      </div>
+    </header>
+
+    <!-- PAGE: OVERVIEW -->
+    <section class="page active" id="page-overview">
+      <!-- STATS CARDS -->
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-icon" style="background: linear-gradient(135deg, #f44336, #e91e63);">
+            <span class="material-icons-round">report_problem</span>
+          </div>
+          <div class="stat-info">
+            <span class="stat-value" id="statFaltasHoje">0</span>
+            <span class="stat-label">Faltas Hoje</span>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon" style="background: linear-gradient(135deg, #ff9800, #ff5722);">
+            <span class="material-icons-round">inventory</span>
+          </div>
+          <div class="stat-info">
+            <span class="stat-value" id="statTotalFaltas">0</span>
+            <span class="stat-label">Total de Faltas</span>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon" style="background: linear-gradient(135deg, #2196f3, #673ab7);">
+            <span class="material-icons-round">category</span>
+          </div>
+          <div class="stat-info">
+            <span class="stat-value" id="statProdutos">0</span>
+            <span class="stat-label">Produtos Únicos</span>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon" style="background: linear-gradient(135deg, #4caf50, #009688);">
+            <span class="material-icons-round">store</span>
+          </div>
+          <div class="stat-info">
+            <span class="stat-value" id="statLojas">—</span>
+            <span class="stat-label">Grupos monitorados</span>
+            <span class="stat-hint" id="statLojasDetalhe">—</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- CHARTS -->
+      <div class="charts-grid">
+        <div class="chart-card">
+          <div class="chart-header">
+            <h3>Faltas por Dia</h3>
+          </div>
+          <div class="chart-body">
+            <canvas id="chartFaltasDia"></canvas>
+          </div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-header">
+            <h3>Top 10 — Produtos Mais Faltantes</h3>
+          </div>
+          <div class="chart-body">
+            <canvas id="chartTopProdutos"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- RECENT TABLE -->
+      <div class="table-card">
+        <div class="table-header">
+          <h3>Últimas Faltas Registradas</h3>
+        </div>
+        <div class="table-wrapper">
+          <table class="data-table" id="tabelaRecentes">
+            <thead>
+              <tr>
+                <th>Código</th>
+                <th>Descrição</th>
+                <th>Usuário</th>
+                <th>Data/Hora</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- PAGE: FALTAS -->
+    <section class="page" id="page-faltas">
+      <div class="filter-bar">
+        <input type="text" id="searchFaltas" class="search-input" placeholder="Buscar por código ou descrição...">
+      </div>
+      <div class="table-card">
+        <div class="table-header">
+          <h3>Registro de Faltas</h3>
+          <span class="badge" id="faltasCount">0</span>
+        </div>
+        <div class="table-wrapper">
+          <table class="data-table" id="tabelaFaltas">
+            <thead>
+              <tr>
+                <th>Código</th>
+                <th>Descrição</th>
+                <th>Usuário</th>
+                <th>Data/Hora</th>
+                <th>Observação</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- PAGE: RANKING -->
+    <section class="page" id="page-ranking">
+      <div class="table-card">
+        <div class="table-header">
+          <h3>Ranking — Produtos Mais Faltantes</h3>
+        </div>
+        <div class="table-wrapper">
+          <table class="data-table" id="tabelaRanking">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Código</th>
+                <th>Descrição</th>
+                <th>Qtd Faltas</th>
+                <th>Última Ocorrência</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- PAGE: CONSULTA -->
+    <section class="page" id="page-consulta">
+      <div class="consulta-box">
+        <div class="consulta-input-group">
+          <span class="material-icons-round">qr_code</span>
+          <input type="text" id="inputCodigo" class="consulta-input" placeholder="Digite o código do produto...">
+          <button class="btn-consultar" id="btnConsultar">
+            <span class="material-icons-round">search</span>
+            Consultar
+          </button>
+        </div>
+      </div>
+      <div id="resultadoConsulta" class="consulta-resultado" style="display: none;"></div>
+    </section>
+
+    <!-- PAGE: RELATÓRIO WHATSAPP -->
+    <section class="page" id="page-relatorio">
+      <div class="table-card relatorio-intro">
+        <div class="table-header">
+          <h3>Enviar relatório no WhatsApp</h3>
+        </div>
+        <p class="relatorio-desc">
+          Cada card é uma loja/grupo configurado no bot. Use <strong>relatório do dia</strong> (faltas de hoje) ou <strong>relatório da semana</strong> (últimos 7 dias). Em ambos os casos o bot envia o texto no grupo e o Excel em seguida.
+        </p>
+        <p id="relatorioStatusMsg" class="relatorio-status-msg" style="display: none;"></p>
+        <div id="relatorioGruposWrap" class="relatorio-grupos-wrap">
+          <p class="relatorio-loading">Carregando grupos…</p>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- PAGE: RELATÓRIO E-MAIL -->
+    <section class="page" id="page-relatorio-email">
+      <div class="table-card relatorio-intro">
+        <div class="table-header">
+          <h3>Enviar relatório por e-mail</h3>
+          <span class="badge" id="relatorioEmailBadge">—</span>
+        </div>
+        <p class="relatorio-desc">
+          Use o <strong>envio personalizado</strong> para escolher loja, período e destinatários, ou os cards abaixo para o dia/semana (destinatários do <code>email-relatorio.json</code>).
+        </p>
+        <div class="relatorio-email-custom" id="relatorioEmailCustomCard">
+          <h4 class="relatorio-email-custom-title">
+            <span class="material-icons-round">tune</span>
+            Envio personalizado
+          </h4>
+          <div class="relatorio-email-custom-grid">
+            <label class="relatorio-field">
+              <span>Loja</span>
+              <select id="relatorioEmailCustomLoja" class="filter-select"></select>
+            </label>
+            <label class="relatorio-field">
+              <span>Data inicial</span>
+              <input type="date" id="relatorioEmailCustomDe" class="filter-input" />
+            </label>
+            <label class="relatorio-field">
+              <span>Data final</span>
+              <input type="date" id="relatorioEmailCustomAte" class="filter-input" />
+            </label>
+            <label class="relatorio-field relatorio-field--full">
+              <span>E-mail(s) destinatário</span>
+              <input
+                type="text"
+                id="relatorioEmailCustomEmails"
+                class="filter-input"
+                placeholder="um@empresa.com.br, outro@empresa.com.br"
+                autocomplete="email"
+              />
+            </label>
+          </div>
+          <p class="relatorio-email-custom-hint" id="relatorioEmailCustomContagem">
+            Selecione loja e período para ver quantos registos entram no relatório.
+          </p>
+          <button type="button" class="btn-enviar-email" id="btnRelatorioEmailCustomEnviar">
+            <span class="material-icons-round">send</span>
+            Enviar relatório por e-mail
+          </button>
+        </div>
+        <details class="relatorio-email-detalhes" id="relatorioEmailDetalhes">
+          <summary class="relatorio-email-detalhes-summary">Configuração SMTP, automático e destinatários</summary>
+          <div id="relatorioEmailConfig" class="relatorio-email-config">
+            <p class="relatorio-loading">Carregando configuração…</p>
+          </div>
+        </details>
+        <p id="relatorioEmailStatusMsg" class="relatorio-status-msg" style="display: none;"></p>
+        <h4 class="relatorio-email-section-title">Envio rápido (hoje / semana — JSON)</h4>
+        <div id="relatorioEmailManualWrap" class="relatorio-grupos-wrap">
+          <p class="relatorio-loading">Carregando lojas…</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- PAGE: BANCO DE DADOS -->
+    <section class="page" id="page-banco">
+      <div class="db-status-grid" id="dbInfoCards">
+        <p class="relatorio-loading">Carregando informações do banco…</p>
+      </div>
+
+      <div class="table-card">
+        <div class="table-header">
+          <h3>Tabela <code>faltas</code></h3>
+          <span class="badge" id="bancoTotalBadge">—</span>
+        </div>
+        <div class="filter-bar db-filter-bar">
+          <input type="text" id="searchBanco" class="search-input" placeholder="Buscar código, descrição, usuário…">
+          <select id="filterBancoLoja" class="filter-select db-filter-loja">
+            <option value="todas">Todas as lojas</option>
+          </select>
+          <button type="button" id="btnBancoAtualizar" class="btn-banco-refresh">
+            <span class="material-icons-round">refresh</span>
+            Atualizar
+          </button>
+        </div>
+        <div class="table-wrapper">
+          <table class="data-table data-table--banco" id="tabelaBanco">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Código</th>
+                <th>Descrição</th>
+                <th>Qtd</th>
+                <th>Loja</th>
+                <th>Usuário</th>
+                <th>Data registro</th>
+                <th>Grupo (WhatsApp)</th>
+                <th>Observação</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="db-pagination" id="bancoPagination">
+          <button type="button" id="btnBancoPrev" class="btn-banco-page" disabled>Anterior</button>
+          <span id="bancoPageInfo">—</span>
+          <button type="button" id="btnBancoNext" class="btn-banco-page">Próxima</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- PAGE: MANUTENÇÃO -->
+    <section class="page" id="page-manutencao">
+      <div class="table-card">
+        <div class="table-header">
+          <h3>Zerar dados salvos</h3>
+        </div>
+        <p class="relatorio-desc">
+          Remove registros de faltas da tabela PostgreSQL <code>faltas</code>. <strong>Ação irreversível.</strong>
+        </p>
+        <div class="manutencao-bloco">
+          <button type="button" id="btnZerarTodasFaltas" class="btn-zerar-tudo">
+            <span class="material-icons-round">delete_forever</span>
+            Zerar todas as lojas
+          </button>
+        </div>
+        <h4 class="manutencao-subtitulo">Por loja</h4>
+        <div id="manutencaoLojasGrid" class="relatorio-grupos-wrap">
+          <p class="relatorio-loading">Carregue esta página após entrar no painel.</p>
+        </div>
+        <p id="manutencaoStatusMsg" class="relatorio-status-msg" style="display: none;"></p>
+      </div>
+    </section>
+
+    <!-- MODAL — Detalhes do Produto -->
+    <div class="modal-overlay" id="modalOverlay">
+      <div class="modal" id="modalProduto">
+        <button class="modal-close" id="modalClose">
+          <span class="material-icons-round">close</span>
+        </button>
+        <div class="modal-body" id="modalBody">
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="/js/dashboard.js?v=2026051503"></script>
+</body>
+</html>

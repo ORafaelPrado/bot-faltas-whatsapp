@@ -1,0 +1,32 @@
+# Dependências e runtime
+node_modules/
+.wwebjs_auth/
+.wwebjs_cache/
+
+# Segredos e dados reais
+.env
+.env.local
+.env.*.local
+config/email-relatorio.json
+dados.json
+*.sql
+!sql/postgres/schema.sql
+!sql/postgres/migrate_*.sql
+!sql/mysql/exemplo-*.sql
+
+# Relatórios gerados
+relatorio*.xlsx
+Faltas_*.xlsx
+*.tar.gz
+
+# Logs e estado local
+logs/
+*.log
+email-agendamento-state.json
+
+# SO / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

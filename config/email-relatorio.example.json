@@ -1,0 +1,11 @@
+{
+  "todasLojas": [
+    "diretoria@empresa.com.br",
+    "ti@empresa.com.br"
+  ],
+  "porLoja": {
+    "003": ["gerente.capao@empresa.com.br"],
+    "005": ["gerente.itapetininga@empresa.com.br"],
+    "TST": ["seu-email@teste.com.br"]
+  }
+}

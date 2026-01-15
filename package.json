@@ -1,0 +1,27 @@
+{
+  "name": "bot-faltas-whatsapp",
+  "version": "1.0.0",
+  "description": "Bot WhatsApp + dashboard para registro de faltas de estoque, snapshot PostgreSQL e relatórios Excel por e-mail",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dashboard": "node server.js",
+    "dev": "node index.js & node server.js",
+    "backfill-snapshot": "node scripts/reprocessar-snapshot-faltas.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.6",
+    "dotenv": "^16.0.0",
+    "exceljs": "^4.3.0",
+    "express": "^5.2.1",
+    "express-session": "^1.19.0",
+    "mysql2": "^3.22.3",
+    "nodemailer": "^6.9.16",
+    "openai": "^4.0.0",
+    "pg": "^8.13.1",
+    "qrcode-terminal": "^0.12.0",
+    "whatsapp-web.js": "^1.23.0"
+  }
+}
